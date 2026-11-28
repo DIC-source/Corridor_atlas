@@ -1,0 +1,36 @@
+name: fetch-wholespine-t1
+on:
+  push:
+    branches: [spine-data-fetch]
+    paths: ['.github/fetch/t1/**', '.github/workflows/fetch-wholespine-t1.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install nibabel numpy
+      - name: Download (parallel, with timeouts)
+        timeout-minutes: 60
+        run: |
+          mkdir -p raw out
+          start=$(date +%s)
+          xargs -P 6 -I{} sh -c 'f={}; c=$(echo "$f" | tr / :); mkdir -p "raw/$(dirname $f)"; curl -sSfL --retry 3 --connect-timeout 20 --max-time 600 -o "raw/$f" "https://s3.amazonaws.com/openneuro.org/ds005616/$f" 2>/dev/null || curl -sSfL --retry 3 --connect-timeout 20 --max-time 900 -o "raw/$f" "https://openneuro.org/crn/datasets/ds005616/snapshots/1.1.6/files/$c" || echo "FAIL $f"' < .github/fetch/t1/files.txt 2>&1 | tee fetch_t1.log
+          echo "download seconds $(( $(date +%s) - start ))" | tee -a fetch_t1.log
+          du -sh raw | tee -a fetch_t1.log
+      - name: Crop and pack
+        timeout-minutes: 40
+        run: python .github/fetch/t1/crop.py 2>&1 | tee -a fetch_t1.log
+      - name: Publish release
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete wholespine_t1_v1 -y --cleanup-tag || true
+          A="fetch_t1.log"; [ -f out/t1_summary.json ] && A="$A out/t1_summary.json"; for f in out/wholespine_t1_part*.tar; do [ -f "$f" ] && A="$A $f"; done
+          gh release create wholespine_t1_v1 $A \
+            --target spine-data-fetch --prerelease --title "Whole-spine T1 (OpenNeuro ds005616, CC0), cropped below the skull" \
+            --notes "Mirror for building a population spine template. Source: OpenNeuro ds005616 v1.1.6, licence CC0. T1w MPRAGE and spinal/body labels, cropped 12 mm above the highest vertebra (no head) and to the body box. Temporary; can be deleted."

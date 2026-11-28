@@ -2,6 +2,7 @@ name: fetch-wholespine
 on:
   push:
     branches: [spine-data-fetch]
+    paths: ['.github/fetch/files.txt', '.github/fetch/fetch.py', '.github/workflows/fetch-wholespine.yml']
 permissions:
   contents: write
 jobs:
