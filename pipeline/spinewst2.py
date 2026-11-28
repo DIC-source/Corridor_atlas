@@ -1,6 +1,6 @@
 """Population whole-spine T2 template from the OpenNeuro ds005616 "Whole-Spine" dataset (CC0).
 
-Input : data/raw/wholespine/ws/  sub-*_T2w.nii.gz + *_T2w_label-spine_dseg / -canal_seg / -SC_seg / -CSF_seg,
+Input : data/raw/wholespine/ws/  sub-*_{MOD}.nii.gz + *_{MOD}_label-spine_dseg / -canal_seg / -SC_seg / -CSF_seg,
         participants.tsv  (the release mirror wholespine_v1, already cropped below the skull)
 Output: pipeline/out/wst2/ (template, labels, landmark table); pack with spinewst2pack.py
 
@@ -23,7 +23,11 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else 'out/wst2'
 ROUNDS = int(sys.argv[3]) if len(sys.argv) > 3 else 2
 STAGE = os.environ.get('STAGE', 'all')            # 'straighten' | 'syn' | 'labels' | 'all'
 os.makedirs(OUT, exist_ok=True)
-HW, AP0, AP1, ST = 26, -95, 60, 1.0              # mm: half width, posterior..anterior (rel. canal), step
+# MOD=T2w (default: sagittal slab, CSF reference) or MOD=T1w (wide, cord reference; SYNDS=2 registers at 2 mm)
+MOD = os.environ.get('MOD', 'T2w')
+HW, AP0, AP1, ST = (85, -100, 170, 1.0) if MOD == 'T1w' else (26, -95, 60, 1.0)   # mm: half width, posterior..anterior (rel. canal), step
+REF = 'cord' if MOD == 'T1w' else 'csf'        # intensity reference: CSF is bright on T2, dark (and noisy) on T1; the cord is mid-grey on T1
+SYNDS = int(os.environ.get('SYNDS', 2 if MOD == 'T1w' else 1))
 VERT = {41 - i: n for i, n in enumerate(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7'] + [f'T{k}' for k in range(1, 13)]
                                           + [f'L{k}' for k in range(1, 6)] + ['S1'])}      # 41 = C1 ... 17 = S1
 DNAMES = ['C2-C3', 'C3-C4', 'C4-C5', 'C5-C6', 'C6-C7', 'C7-T1'] + [f'T{k}-T{k+1}' for k in range(1, 12)] + \
@@ -49,14 +53,14 @@ def frames(c):
     ex = np.array([1., 0, 0])[None] - t[:, :1] * t; ex /= np.linalg.norm(ex, axis=1)[:, None]
     return t, ex, np.cross(t, ex)                    # ex: +x (RAS right), ey: anterior
 
-subs = sorted({os.path.basename(f).split('_')[0] for f in glob.glob(D + '/sub-*_T2w.nii.gz')})
+subs = sorted({os.path.basename(f).split('_')[0] for f in glob.glob(D + f'/sub-*_{MOD}.nii.gz')})
 part = {r['participant_id']: r for r in csv.DictReader(open(D + '/participants.tsv'), delimiter='\t')}
 
 if STAGE in ('straighten', 'all'):
     info = {}
     for sb in subs:
-        im, I = load(f'{D}/{sb}_T2w.nii.gz'); L = load(f'{D}/{sb}_T2w_label-spine_dseg.nii.gz')[1].astype(np.int16)
-        canal = load(f'{D}/{sb}_T2w_label-canal_seg.nii.gz')[1] > 0
+        im, I = load(f'{D}/{sb}_{MOD}.nii.gz'); L = load(f'{D}/{sb}_{MOD}_label-spine_dseg.nii.gz')[1].astype(np.int16)
+        canal = load(f'{D}/{sb}_{MOD}_label-canal_seg.nii.gz')[1] > 0
         c, s = centreline(canal, im.affine)
         lm = {}
         for lab in np.unique(L):
@@ -81,8 +85,8 @@ if STAGE in ('straighten', 'all'):
               open(OUT + '/grid.json', 'w'), indent=1)
     acc = np.zeros((len(ug), len(vg), len(sgrid)), np.float32); cnt = np.zeros_like(acc)
     for sb, v in info.items():
-        im, I = load(f'{D}/{sb}_T2w.nii.gz'); I = I.astype(np.float32)
-        L = load(f'{D}/{sb}_T2w_label-spine_dseg.nii.gz')[1]
+        im, I = load(f'{D}/{sb}_{MOD}.nii.gz'); I = I.astype(np.float32)
+        L = load(f'{D}/{sb}_{MOD}_label-spine_dseg.nii.gz')[1]
         own = [l for l in order if l in v['lm']]
         tl = np.array([T[l] for l in own]); sl = np.array([v['lm'][l] for l in own])
         sub_s = np.interp(sgrid, tl, sl)          # inside the landmark range
@@ -96,20 +100,25 @@ if STAGE in ('straighten', 'all'):
             if nm in DLAB and DLAB[nm] in T: ok &= np.abs(sgrid - T[DLAB[nm]]) > 12
         t_, ex, ey = frames(v['c'])
         k = np.clip(np.interp(sub_s, v['s'], np.arange(len(v['s']))), 0, len(v['s']) - 1).round().astype(int)
-        P = v['c'][k][None, None] + ug[:, None, None, None] * ex[k][None, None] + vg[None, :, None, None] * ey[k][None, None]
-        inv = np.linalg.inv(im.affine); co = np.moveaxis(P @ inv[:3, :3].T + inv[:3, 3], -1, 0)
-        val = ndi.map_coordinates(I, co, order=1, cval=np.nan)
+        inv = np.linalg.inv(im.affine)
+        vols = {'lab': L.astype(np.float32)}
+        for nm, key in [('canal_seg', 'canal'), ('SC_seg', 'cord'), ('CSF_seg', 'csf')]:
+            p = f'{D}/{sb}_{MOD}_label-{nm}.nii.gz'
+            vols[key] = (load(p)[1] if os.path.exists(p) else np.zeros(I.shape, np.uint8)).astype(np.float32)
+        shp = (len(ug), len(vg), len(sgrid)); val = np.full(shp, np.nan, np.float32); labs_s = {key: np.zeros(shp, np.uint8) for key in vols}
+        for j0 in range(0, len(sgrid), 40):                     # in chunks along s (memory)
+            kk = k[j0:j0 + 40]
+            P = v['c'][kk][None, None] + ug[:, None, None, None] * ex[kk][None, None] + vg[None, :, None, None] * ey[kk][None, None]
+            co = np.moveaxis(P @ inv[:3, :3].T + inv[:3, 3], -1, 0).astype(np.float32)
+            val[:, :, j0:j0 + 40] = ndi.map_coordinates(I, co, order=1, cval=np.nan)
+            for key, g in vols.items(): labs_s[key][:, :, j0:j0 + 40] = ndi.map_coordinates(g, co, order=0, cval=0).astype(np.uint8)
         val[:, :, ~ok] = np.nan
-        labs_s = {}
-        for nm, key in [('spine_dseg', 'lab'), ('canal_seg', 'canal'), ('SC_seg', 'cord'), ('CSF_seg', 'csf')]:
-            p = f'{D}/{sb}_T2w_label-{nm}.nii.gz'
-            g = (load(p)[1] if os.path.exists(p) else np.zeros(I.shape, np.uint8)).astype(np.float32)
-            labs_s[key] = ndi.map_coordinates(g, co, order=0, cval=0).astype(np.uint8)
-        ref = np.array([np.nanmedian(val[:, :, j][labs_s['csf'][:, :, j] > 0]) if (labs_s['csf'][:, :, j] > 0).sum() > 4 else np.nan
+        rk = 'cord' if REF == 'cord' else 'csf'
+        ref = np.array([np.nanmedian(val[:, :, j][labs_s[rk][:, :, j] > 0]) if (labs_s[rk][:, :, j] > 0).sum() > 4 else np.nan
                         for j in range(len(sgrid))])
         g = np.isfinite(ref)
-        if g.sum() < 20: print('skip (no CSF)', sb); continue
-        ref = ndi.gaussian_filter1d(np.interp(np.arange(len(ref)), np.where(g)[0], ref[g]), 6)
+        if g.sum() < 20: print('skip (no reference)', sb); continue
+        ref = ndi.gaussian_filter1d(np.interp(np.arange(len(ref)), np.where(g)[0], ref[g]), 6 if REF == 'csf' else 10)
         val = val / ref[None, None] * 1000
         np.save(f'{OUT}/{sb}_str.npy', np.nan_to_num(val, nan=0).astype(np.float16))
         np.save(f'{OUT}/{sb}_cov.npy', np.isfinite(val))
@@ -124,13 +133,19 @@ if STAGE in ('syn', 'all'):
     start = int(os.environ.get('ROUND0', 1))
     for rd in range(start, ROUNDS + 1):
         A = np.load(f'{OUT}/tmpl{rd-1}.npy').astype(np.float32); fx = ants.from_numpy(A)
+        f2 = SYNDS
+        def ds(a):                                   # block mean, voxel centres at the block centres (physical mm)
+            if f2 == 1: return ants.from_numpy(a)
+            sh = [x // f2 * f2 for x in a.shape]; b = a[:sh[0], :sh[1], :sh[2]].reshape(sh[0] // f2, f2, sh[1] // f2, f2, sh[2] // f2, f2).mean((1, 3, 5))
+            return ants.from_numpy(b.astype(np.float32), origin=((f2 - 1) / 2,) * 3, spacing=(float(f2),) * 3)
+        fxs = ds(A)
         acc = np.zeros_like(A); n = np.zeros_like(A)
         for sb in done:
             t = time.time(); m = np.load(f'{OUT}/{sb}_str.npy').astype(np.float32); cov = np.load(f'{OUT}/{sb}_cov.npy')
             mv = ants.from_numpy(m); mk = ants.from_numpy(cov.astype(np.float32))
-            r = ants.registration(fx, mv, type_of_transform='SyNOnly', reg_iterations=(40, 20, 0), syn_metric='CC', syn_sampling=2,
-                                  flow_sigma=3, total_sigma=0, moving_mask=mk, mask_all_stages=True)
-            w = r['warpedmovout'].numpy()
+            r = ants.registration(fxs, ds(m), type_of_transform='SyNOnly', reg_iterations=(40, 20, 0), syn_metric='CC', syn_sampling=2,
+                                  flow_sigma=3, total_sigma=0, moving_mask=ds(cov.astype(np.float32)), mask_all_stages=True)
+            w = ants.apply_transforms(fx, mv, r['fwdtransforms']).numpy()
             wm = ants.apply_transforms(fx, mk, r['fwdtransforms']).numpy() > 0.5
             acc[wm] += w[wm]; n[wm] += 1
             if rd == ROUNDS:

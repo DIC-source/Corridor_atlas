@@ -377,6 +377,7 @@ details.mini[open]>summary::before,.rank details[open]>summary::before{backgroun
     <div class="tabs" role="tablist">
       <button role="tab" data-t="layers" data-ws="brain" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Layers</button>
       <button role="tab" data-t="plan" data-ws="brain" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Lesion &amp; corridor</button>
+      <button role="tab" data-t="bpw" data-ws="brain" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M8 5h8M7 9.5h10M7 14h10M8 18.5h8"/></svg>Pathways</button>
       <button role="tab" data-t="pw" data-ws="spine" aria-selected="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"/><path d="M8 5h8M7 9.5h10M7 14h10M8 18.5h8"/></svg>Anatomy</button>
       <button role="tab" data-t="cord" data-ws="spine" aria-selected="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="7"/><path d="M8 8c2 2 2 6 0 8M16 8c-2 2-2 6 0 8M10 12h4"/></svg>Cord tracts</button>
       <button role="tab" data-t="splan" data-ws="spine" aria-selected="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Approach</button>
@@ -639,10 +640,12 @@ $('focus').onchange=e=>{st.focus=e.target.checked;apply3DVis()};
 $('callo').onchange=e=>{st.callouts=e.target.checked};
 document.addEventListener('click',e=>{const g=e.target.closest('[data-goto]');if(!g)return;document.querySelector('.tabs button[data-t="about"]').click();const t=$(g.dataset.goto);if(t)t.scrollIntoView({block:'start'})});
 st.ws='brain';
-function selectTab(t){const sp=t==='pw'||t==='cord'||t==='splan'||(t==='about'&&st.ws==='spine');
-  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===t?'true':'false'));
+function selectTab(t0){const bp=t0==='bpw',t=bp?'pw':t0;   // bpw: the brain's long pathways (the pathway view, region Brain), in the Brain atlas
+  if(bp&&st.pwSeg!=='brain'){st.pwSeg='brain';st.spx.cut=null;st.spc=null;st.pwSel=null;st.pwIso=null;document.querySelectorAll('#pwSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v==='brain')));if(typeof pwApplyExtent==='function')pwApplyExtent()}
+  const sp=t==='pw'||t==='cord'||t==='splan'||(t==='about'&&st.ws==='spine');
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===t0?'true':'false'));
   ['layers','plan','pw','cord','splan','about'].forEach(k=>{const e=$('tb-'+k);if(e)e.hidden=k!==t});
-  const wasCord=!!st.cordMode;st.tab=t;if(t!=='about')st.cordMode=t==='cord';if(t!=='about'){if(st.ws==='spine')st.lastSpine=t;else st.lastBrain=t}
+  const wasCord=!!st.cordMode;st.tab=t;if(t!=='about')st.cordMode=t==='cord';if(t!=='about'){if(st.ws==='spine')st.lastSpine=t;else st.lastBrain=t0}
   if(typeof setPlan==='function')setPlan(t==='plan');   // leave the brain plan first, so its view restore cannot undo the spine view
   if(typeof setPwTab==='function')setPwTab(sp);
   if(sp&&typeof cdEnterLeave==='function')cdEnterLeave(wasCord);
@@ -2492,12 +2495,16 @@ function loadSpMRI(){if(SPM)return Promise.resolve(SPM);if(SPMp)return SPMp;
   SPMp=window.__fetchGz('spine-mri.wasm','smri').then(b=>{const hl=new Uint32Array(b,0,1)[0];const h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,hl)));const base=4+hl;
     h.T2=new Uint8Array(b,base+h.t2[0],h.t2[1]);h.LAB=new Uint8Array(b,base+h.lab[0],h.lab[1]);SPM=h;return h});return SPMp}
 // population whole-spine T2 (OpenNeuro ds005616, 56 adults, CC0): straightened, level-normalised mean, 1 mm, centre +/-26 mm
-let SPW=null,SPWp=null;
+let SPW=null,SPWp=null,SPW1=null,SPW1p=null,SPMOD='T2';
+function wsParse(b){const hl=new Uint32Array(b,0,1)[0];const h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,hl)));const base=4+hl;
+  h.T2=new Uint8Array(b,base+h.t2[0],h.t2[1]);h.W=new Uint8Array(b,base+h.w[0],h.w[1]);h.map=null;h.r0=h.r0||200;return h}
 function loadSpWS(){if(SPW)return Promise.resolve(SPW);if(SPWp)return SPWp;
-  SPWp=window.__fetchGz('spine-ws.wasm','sws').then(b=>{const hl=new Uint32Array(b,0,1)[0];const h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,hl)));const base=4+hl;
-    h.T2=new Uint8Array(b,base+h.t2[0],h.t2[1]);h.W=new Uint8Array(b,base+h.w[0],h.w[1]);h.map=null;SPW=h;if(typeof spDraw==='function')spDraw();return h}).catch(e=>{console.warn('whole-spine template did not load',e);return null});return SPWp}
+  SPWp=window.__fetchGz('spine-ws.wasm','sws').then(b=>{SPW=wsParse(b);if(typeof spDraw==='function')spDraw();return SPW}).catch(e=>{console.warn('whole-spine template did not load',e);return null});return SPWp}
+// population T1 (same 58 people, MPRAGE 1 mm, about ±85 mm wide): loaded when MRI T1 is chosen
+function loadSpWS1(){if(SPW1)return Promise.resolve(SPW1);if(SPW1p)return SPW1p;
+  SPW1p=window.__fetchGz('spine-ws1.wasm','sws1').then(b=>{SPW1=wsParse(b);if(typeof spDraw==='function')spDraw();return SPW1}).catch(e=>{console.warn('whole-spine T1 template did not load',e);return null});return SPW1p}
 // our z -> template slice: vertebra centres and disc mid-planes matched one by one (piecewise linear), a little beyond the ends
-function wsK(z,raw){const h=SPW;if(!h)return null;if(!h.map){const V=SPX.V,P=[];for(let i=0;i<V.length;i++){const n=V[i].n;if(h.lm[n]!=null)P.push([V[i].c,h.lm[n]]);
+function wsK(z,raw,h0){const h=h0||SPW;if(!h)return null;if(!h.map){const V=SPX.V,P=[];for(let i=0;i<V.length;i++){const n=V[i].n;if(h.lm[n]!=null)P.push([V[i].c,h.lm[n]]);
     if(i<V.length-1){const d=h.lm[n+'-'+V[i+1].n];if(d!=null)P.push([(V[i].bot+V[i+1].top)/2,d])}}P.sort((a,b)=>b[0]-a[0]);h.map=P}
   const P=h.map,n=P.length;if(n<2)return null;let s;
   if(z>=P[0][0])s=P[0][1]+(z-P[0][0])*(P[0][1]-P[1][1])/(P[0][0]-P[1][0]);else if(z<=P[n-1][0])s=P[n-1][1]+(z-P[n-1][0])*(P[n-2][1]-P[n-1][1])/(P[n-2][0]-P[n-1][0]);
@@ -2505,7 +2512,7 @@ function wsK(z,raw){const h=SPW;if(!h)return null;if(!h.map){const V=SPX.V,P=[];
   const k=s/h.step;if(raw)return k;return k>=0&&k<=h.dims[2]-1?k:null}
 // in-plane scale of the template at z: reference skeleton's vertebral body front over the template's (both from the canal centre),
 // level by level and interpolated between vertebra centres, so the population's mean vertebra is drawn at this skeleton's size
-function wsScale(z){const h=SPW;if(!h||!h.front)return 1;if(!h.sc){const P=[];for(const v of SPX.V){const f=h.front[v.n],d=v.d;if(f&&d&&d.body){const m=d.body[0]+d.body[2]-d.cy;if(m>5)P.push([v.c,Math.max(0.8,Math.min(1.45,m/f))])}}h.sc=P}
+function wsScale(z,h0){const h=h0||SPW;if(!h||!h.front)return 1;if(!h.sc){const P=[];for(const v of SPX.V){const f=h.front[v.n],d=v.d;if(f&&d&&d.body){const m=d.body[0]+d.body[2]-d.cy;if(m>5)P.push([v.c,Math.max(0.8,Math.min(1.45,m/f))])}}h.sc=P}
   const P=h.sc;if(!P.length)return 1;if(z>=P[0][0])return P[0][1];if(z<=P[P.length-1][0])return P[P.length-1][1];for(let i=0;i<P.length-1;i++)if(z<=P[i][0]&&z>=P[i+1][0]){const t=(P[i][0]-z)/(P[i][0]-P[i+1][0]);return P[i][1]+(P[i+1][1]-P[i][1])*t}return 1}
 // our z -> PAM50 slice index (vertebral levels C1..L1 matched one by one)
 function pamK(z){if(!SPM)return null;const V=SPX.V;for(let i=0;i<20;i++){const r=SPM.levels[i+1];if(!r)continue;const top=i?(V[i-1].bot+V[i].top)/2:V[0].top+6,bot=i<19?(V[i].bot+V[i+1].top)/2:V[19].bot;if(z<=top&&z>=bot){const f=(top-z)/(top-bot);return (r[1]-f*(r[1]-r[0]))/SPM.kstep}}   // level boundaries at the disc midpoints, as the template's levels are contiguous
@@ -2630,7 +2637,9 @@ let SPSAC=null;function spSacMesh(){if(SPSAC===null&&typeof pSpine!=='undefined'
 const SPT2={mus:52,art:8,vein:22,visc:95,gut:118,air:4,bone2:150,skin:200};
 // synthetic tissue signal (CSF = 226): with the population template loaded, muscle, fat, marrow and disc take the template's own values
 // (its signal in those tissues over its CSF signal, header 'tis'), so the model's sides continue the real image instead of a guess
-const SPT2D={mus:52,fat:200,marrow:150,annulus:48,nucleus:205};function spT2(k){const t=SPW&&SPW.tis;return t&&t[k]!=null?t[k]*226:SPT2D[k]}const SPT2N={Liver:70,Spleen:118,'Right kidney':125,'Left kidney':125,'Urinary bladder':240,Stomach:110};
+const SPT2D={mus:52,fat:200,marrow:150,annulus:48,nucleus:205};function spT2(k){const H=SPMOD==='T1'?SPW1:SPW,t=H&&H.tis;return t&&t[k]!=null?t[k]*226:SPT2D[k]}
+// T1 (MPRAGE) values of tissues the template does not measure, in the same units (reference tissue = 226)
+const SPT1={visc:0.85,gut:0.6,air:0.02,art:0.05,vein:0.12,lung:0.03};const SPT2N={Liver:70,Spleen:118,'Right kidney':125,'Left kidney':125,'Urinary bladder':240,Stomach:110};
 const SPNZ=(()=>{const a=new Float32Array(65536);for(let i=0;i<a.length;i++){a[i]=(Math.random()+Math.random()+Math.random()+Math.random()-2)*1.7}return a})();
 // mm from z to the ends of the template's coverage (C1 top to L1 bottom, as pamK maps it)
 function pamZEdge(z){const V=SPX.V;return Math.min(V[0].top+6-z,z-V[19].bot)}
@@ -2644,11 +2653,12 @@ function spSynth(V,W,H,pl,bones,soft,lung,hits,ow,oh){if(!soft.length)return nul
   const F=(sh,v,g,cl)=>{P(sh);n.fillStyle='rgb('+v+','+(g||0)+',0)';n.fill('evenodd');n3.fillStyle=CLS[cl]||'#010000';const lp=L=>L.forEach((p,i)=>{const X=V.sx(p[0]),Y=V.sy(p[1]);i?n3.lineTo(X,Y):n3.moveTo(X,Y)});
     if(cl==='skin')for(const L of sh.loops){n3.beginPath();lp(L);n3.closePath();n3.fill()}else{n3.beginPath();for(const L of sh.loops){lp(L);n3.closePath()}n3.fill('evenodd')}};
   n.fillStyle='#000';n.fillRect(0,0,W,H);
-  soft.filter(s=>s.kind==='skin').forEach(s=>F(s,spT2('fat'),0,'skin'));if(lung)F(lung,6);
-  soft.filter(s=>s.kind==='visc'||s.kind==='gut'||s.kind==='air').forEach(s=>F(s,SPT2N[s.name]??SPT2[s.kind]));
+  const t1=SPMOD==='T1',kv=(name,kind)=>t1?SPT1[kind]*226:SPT2N[name]??SPT2[kind];
+  soft.filter(s=>s.kind==='skin').forEach(s=>F(s,spT2('fat'),0,'skin'));if(lung)F(lung,t1?SPT1.lung*226:6);
+  soft.filter(s=>s.kind==='visc'||s.kind==='gut'||s.kind==='air').forEach(s=>F(s,kv(s.name,s.kind)));
   soft.filter(s=>s.kind==='mus').forEach(s=>F(s,spT2('mus'),0,'mus'));
   soft.filter(s=>s.kind==='bone2').forEach(s=>{F(s,spT2('marrow'),0,'bone2');n.lineWidth=1.3*V.k;n.strokeStyle='rgb(12,0,0)';n.stroke()});
-  soft.filter(s=>s.kind==='art'||s.kind==='vein').forEach(s=>F(s,SPT2[s.kind]));
+  soft.filter(s=>s.kind==='art'||s.kind==='vein').forEach(s=>F(s,kv(s.name,s.kind)));
   for(const h of hits){const t=h.t;if(t.grp==='art'&&h.r>0.9){n.beginPath();n.arc(V.sx(h.u),V.sy(h.v),h.r*V.k,0,7);n.fillStyle='rgb(10,0,0)';n.fill()}}
   // cauda equina roots: dark inside the (bright) dural sac; the green channel marks them
   for(const h of hits){const t=h.t;if(t.grp==='roots'&&/root|rootlet|cauda/i.test(t.name||'')){n.beginPath();n.arc(V.sx(h.u),V.sy(h.v),Math.max(0.6,h.r)*V.k,0,7);n.fillStyle='rgb(70,255,0)';n.fill()}}
@@ -2700,15 +2710,16 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
   if(style==='mri'){
     // computed at about 0.45 mm per pixel (the template's voxels are 0.5 mm, the model is blurred to ~0.9 mm), then scaled up smoothly:
     // many fewer pixels than the screen, and the plane is walked incrementally instead of mapping every pixel
+    const T1m=SPMOD==='T1',SPW_=T1m?SPW1:SPW,SPM_=T1m?null:SPM;   // T1: the T1 template only (PAM50 here is T2)
     const sc=Math.min(1,2.2/k),w=Math.max(16,Math.round(W*sc)),h=Math.max(16,Math.round(H*sc)),fx=W/w,fy=H/h,N=w*h;
     const _t0=performance.now(),T=spSynth(V,W,H,pl,bones,soft,lung,hits,w,h),_t1=performance.now(),pg=new Float32Array(N),pw=new Float32Array(N),gy=new Float32Array(N),sw=new Float32Array(N),cw=new Float32Array(N);
     const P0=to3(pl,V.ux(fx*0.5),V.vy(fy*0.5)),P1=to3(pl,V.ux(fx*1.5),V.vy(fy*0.5)),P2=to3(pl,V.ux(fx*0.5),V.vy(fy*1.5)),du=[P1[0]-P0[0],P1[1]-P0[1],P1[2]-P0[2]],dv=[P2[0]-P0[0],P2[1]-P0[1],P2[2]-P0[2]];
-    const ZC=new Map(),zi=z=>{const key=Math.round(z*20);let o=ZC.get(key);if(o)return o;const kk=SPM?pamK(z):null,kr=kk==null?-1:Math.round(kk);
-      o={cy:SPX.cy(z),k:kr>=0&&kr<(SPM?SPM.dims[2]:0)?kr:-1,ze:SPM?pamZEdge(z):-1,R:z>SPX.sacBot&&z<-68?Math.min(8.2,Math.max(1.5,(z-SPX.sacBot)*0.5+1.5)):0,cr:z>SPX.conus-2?SPX.cr(z):0};if(o.k>=0)o.c=SPM.cen[o.k];
-      const wk=SPW?wsK(z):null;if(wk!=null){o.w0=Math.floor(wk);o.w1=Math.min(SPW.dims[2]-1,o.w0+1);o.wf=wk-o.w0;o.ws=1/wsScale(z);o.wz=cl(wk/8)*cl((SPW.dims[2]-1-wk)/8)}else o.w0=-1;
-      if(SPW&&SPW.lev){const kr=wsK(z,true),L=SPW.lev,j=kr==null?0:Math.max(0,Math.min(L.length-1,Math.round(kr)));o.lv=L[j]}else o.lv=1;ZC.set(key,o);return o};
-    const d0=SPM?SPM.dims[0]:0,d1=SPM?SPM.dims[1]:0,TV=SPM?SPM.T2:null,cl=v=>v<0?0:v>1?1:v;
-    const qg=new Float32Array(N),qw=new Float32Array(N),e0=SPW?SPW.dims[0]:0,e1=SPW?SPW.dims[1]:0,EV=SPW?SPW.T2:null,EW=SPW?SPW.W:null,u0=SPW?SPW.u0:0,v0=SPW?SPW.v0:0,
+    const ZC=new Map(),zi=z=>{const key=Math.round(z*20);let o=ZC.get(key);if(o)return o;const kk=SPM_?pamK(z):null,kr=kk==null?-1:Math.round(kk);
+      o={cy:SPX.cy(z),k:kr>=0&&kr<(SPM_?SPM_.dims[2]:0)?kr:-1,ze:SPM_?pamZEdge(z):-1,R:z>SPX.sacBot&&z<-68?Math.min(8.2,Math.max(1.5,(z-SPX.sacBot)*0.5+1.5)):0,cr:z>SPX.conus-2?SPX.cr(z):0};if(o.k>=0)o.c=SPM_.cen[o.k];
+      const wk=SPW_?wsK(z,false,SPW_):null;if(wk!=null){o.w0=Math.floor(wk);o.w1=Math.min(SPW_.dims[2]-1,o.w0+1);o.wf=wk-o.w0;o.ws=1/wsScale(z,SPW_);o.wz=cl(wk/8)*cl((SPW_.dims[2]-1-wk)/8)}else o.w0=-1;
+      if(SPW_&&SPW_.lev){const kr=wsK(z,true,SPW_),L=SPW_.lev,j=kr==null?0:Math.max(0,Math.min(L.length-1,Math.round(kr)));o.lv=L[j]}else o.lv=1;ZC.set(key,o);return o};
+    const d0=SPM_?SPM_.dims[0]:0,d1=SPM_?SPM_.dims[1]:0,TV=SPM_?SPM_.T2:null,cl=v=>v<0?0:v>1?1:v;
+    const qg=new Float32Array(N),qw=new Float32Array(N),e0=SPW_?SPW_.dims[0]:0,e1=SPW_?SPW_.dims[1]:0,EV=SPW_?SPW_.T2:null,EW=SPW_?SPW_.W:null,u0=SPW_?SPW_.u0:0,v0=SPW_?SPW_.v0:0,
       ws2=(k,fu,fv)=>{const i=Math.floor(fu),j=Math.floor(fv),a=fu-i,b=fv-j,B=k*e1*e0,o00=B+j*e0+i;return [(EV[o00]*(1-a)+EV[o00+1]*a)*(1-b)+(EV[o00+e0]*(1-a)+EV[o00+e0+1]*a)*b,(EW[o00]*(1-a)+EW[o00+1]*a)*(1-b)+(EW[o00+e0]*(1-a)+EW[o00+e0+1]*a)*b]};
     for(let r=0;r<h;r++)for(let q=0;q<w;q++){const o=r*w+q,X=P0[0]+q*du[0]+r*dv[0],Y=P0[1]+q*du[1]+r*dv[1],Z=P0[2]+q*du[2]+r*dv[2],Zi=zi(Z),dy=Y-Zi.cy;
       // receive-coil shading: the spine coil lies behind the patient, so signal falls off towards the front
@@ -2720,7 +2731,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
       if(Zi.w0>=0){const tu=X*Zi.ws,fu=tu-u0,fv=dy*Zi.ws-v0;if(fu>=0&&fv>=0&&fu<e0-1&&fv<e1-1){const A=ws2(Zi.w0,fu,fv),B=ws2(Zi.w1,fu,fv),f=Zi.wf;qg[o]=A[0]+(B[0]-A[0])*f;
         qw[o]=(A[1]+(B[1]-A[1])*f)/255*Zi.wz*cl((-u0-Math.abs(tu))/9)*cl(fv/6)*cl((e1-1-fv)/14)}}}
     // grey levels of the model matched to the template where both exist (a gain only, so air stays black; outside the dural sac)
-    let aw=spDraw.aw||1;if(SPW&&SPM){let n=0,sxx=0,sxy=0;for(let o=0;o<N;o+=2)if(pw[o]>0.6&&qw[o]>0.6){n++;sxx+=qg[o]*qg[o];sxy+=qg[o]*pg[o]}if(n>150&&sxx>0)aw=spDraw.aw=Math.max(0.5,Math.min(2,sxy/sxx))}
+    let aw=T1m?1:(spDraw.aw||1);if(SPW_&&SPM_){let n=0,sxx=0,sxy=0;for(let o=0;o<N;o+=2)if(pw[o]>0.6&&qw[o]>0.6){n++;sxx+=qg[o]*qg[o];sxy+=qg[o]*pg[o]}if(n>150&&sxx>0)aw=spDraw.aw=Math.max(0.5,Math.min(2,sxy/sxx))}
     // the template only where the reference body is (no template over the model's air)
     // body = between the first and last model pixel of each row (the model's skin section can leave gaps inside the body)
     if(T&&T.tx)for(let r=0;r<h;r++){let lo=-1,hi=-1;for(let q=0;q<w;q++){const t3=(r*w+q)*3;if(T.tx[t3]+T.tx[t3+1]+T.tx[t3+2]>0){if(lo<0)lo=q;hi=q}}
@@ -2728,12 +2739,13 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
     const rf=new Float32Array(N),rw=new Float32Array(N);for(let o=0;o<N;o++){const p=pw[o],q=qw[o]*(1-p);rw[o]=p+q;rf[o]=rw[o]>0?(p*pg[o]+q*aw*qg[o])/rw[o]:0}
     // grey levels of the model: with the population template, each tissue takes its signal measured in that template (relative to CSF,
     // spT2), so only the template's own gain applies; without it, a gain fitted to PAM50 where both exist (outside the dural sac)
-    let a=1;if(T&&SPW)a=aw*200/226;else if(T&&SPM){let n=0,sxx=0,sxy=0;for(let o=0;o<N;o+=2)if(rw[o]>0.6&&!T.c[o]&&sw[o]===0){const sv=T.v[o]*gy[o];n++;sxx+=sv*sv;sxy+=sv*rf[o]}if(n>150&&sxx>0)a=sxy/sxx;a=Math.max(0.45,Math.min(1.4,a))}
+    let a=1;if(T&&SPW_)a=aw*SPW_.r0/226;else if(T&&SPM_){let n=0,sxx=0,sxy=0;for(let o=0;o<N;o+=2)if(rw[o]>0.6&&!T.c[o]&&sw[o]===0){const sv=T.v[o]*gy[o];n++;sxx+=sv*sv;sxy+=sv*rf[o]}if(n>150&&sxx>0)a=sxy/sxx;a=Math.max(0.45,Math.min(1.4,a))}
     // display window: as on a clinical T2, CSF is allowed to saturate (white at ~0.7 of the CSF signal) so fat, marrow and muscle spread over the grey scale
-    const dg=SPW?255/(0.7*200*aw):1;
-    const img=new ImageData(w,h),D=img.data,k2=SPW?0:Math.max(0,(185-200*a)/40);
+    const dg=SPW_?(T1m?255/(1.08*(SPW_.tis.fat||1.5)*SPW_.r0):255/(0.7*200*aw)):1;
+    const SAC=T1m&&SPW_?SPW_.tis.csf*226:226,CORD=T1m&&SPW_?SPW_.tis.cord*226:92;
+    const img=new ImageData(w,h),D=img.data,k2=SPW_?0:Math.max(0,(185-200*a)/40);
     const _t2=performance.now();
-    for(let o=0;o<N;o++){let tv=T?(T.c[o]?T.v[o]:(T.v[o]*(1-sw[o])+226*sw[o])*(1-cw[o])+92*cw[o]):0;
+    for(let o=0;o<N;o++){let tv=T?(T.c[o]?T.v[o]:(T.v[o]*(1-sw[o])+SAC*sw[o])*(1-cw[o])+CORD*cw[o]):0;
       if(T&&T.tx&&rw[o]<0.97){const t3=o*3,mu=T.tx[t3]/255,ma=T.tx[t3+1]/255,fa=T.tx[t3+2]/255;if(mu+ma+fa>0.02){const q=o%w,r=(o-q)/w,X=P0[0]+q*du[0]+r*dv[0],Y=P0[1]+q*du[1]+r*dv[1],Z=P0[2]+q*du[2]+r*dv[2];tv=spTex(X,Y,Z,mu,ma,fa*(1-sw[o]),tv)}}
       const sv=T?(a*tv+Math.max(0,tv-160)*k2)*gy[o]:0,wt=rw[o];
       let v=(wt*rf[o]+(1-wt)*sv)*dg;if(T&&T.vs){const fa=T.vs[o*2]/255,fv=T.vs[o*2+1]/255;if(fa>0)v=v*(1-fa)+6*fa;if(fv>0)v=v*(1-fv)+34*fv}v=Math.sqrt(v*v+36)+SPNZ[(o*2654435761>>>0)&65535]*(1-wt*0.6);v=v<0?0:v>255?255:v;D[o*4]=D[o*4+1]=D[o*4+2]=v;D[o*4+3]=255}
@@ -2836,7 +2848,7 @@ function spPlateLabels(x,V,bones,hits,W,H,soft,lung){const D=spD,pl=V.pl,cand=[]
 // ---- panes
 function spActive(){return !!st.pwTab&&st.pwSeg!=='brain'&&!!SPD}
 const spPane=document.createElement('div');spPane.id='spimg';spPane.hidden=true;
-spPane.innerHTML=`<div class="sptb"><div class="seg" id="spSrc"><button data-v="mri" aria-pressed="true">MRI T2</button><button data-v="ct">CT (model)</button></div>
+spPane.innerHTML=`<div class="sptb"><div class="seg" id="spSrc"><button data-v="mri" aria-pressed="true">MRI T2</button><button data-v="t1" hidden>MRI T1</button><button data-v="ct">CT (model)</button></div>
   <div class="seg" id="spPl"><button data-v="ax" aria-pressed="true">Axial</button><button data-v="sag">Sagittal</button><button data-v="cor">Coronal</button><button data-v="tra" hidden title="Oblique slice holding the approach axis and the horizontal across it">Inline axial</button><button data-v="trs" hidden title="Oblique slice holding the approach axis and the vertical">Inline sagittal</button></div>
   <label class="ck"><input type="checkbox" id="spOvl" checked> Overlay</label></div>
   <div class="spcv"><canvas id="spCv"></canvas><div class="spro" id="spRo"></div></div>
@@ -2849,10 +2861,11 @@ let spPending=0;function spDraw(){if(spPending)return;spPending=requestAnimation
 function spDrawNow(){const on=spActive();mriSec.classList.toggle('spmode',on);mriSec.querySelector('.ttl').textContent=on?'Spine imaging':'MRI';spPane.hidden=!on;const plOn=on&&st.spi.left==='plate'&&st.view==='path';spPlateCv.hidden=!plOn;spKey.hidden=true;$('pwlabels').hidden=!(st.view==='path'&&!plOn&&!st.cordMode);
   if(st.view==='path'&&on)$('lview').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===st.spi.left)));
   spPlane3D();if(!on)return;if(!st.spc)spCenter();{const Wn=regWindow(st.pwSeg);if(Wn&&(st.spc[2]>Wn.zt+1||st.spc[2]<Wn.zb-1))spCenter()}   // a crosshair left over from another region
-  const pl0=spPlane(),pz=pl0.obl?pl0.o[2]:st.spc[2];const src=st.spi.src==='mri'&&st.spc&&pamK(pz)==null&&(st.spi.plane==='ax'||pl0.obl)&&!SPSOFT.length?'ct':st.spi.src;const inPam=pamK(pz)!=null;
+  SPMOD=st.spi.src==='t1'?'T1':'T2';if(SPMOD==='T1'&&!SPW1&&!SPW1p)loadSpWS1();
+  const pl0=spPlane(),pz=pl0.obl?pl0.o[2]:st.spc[2];const src=st.spi.src==='t1'?'mri':st.spi.src==='mri'&&st.spc&&pamK(pz)==null&&(st.spi.plane==='ax'||pl0.obl)&&!SPSOFT.length?'ct':st.spi.src;const inPam=pamK(pz)!=null;
   if(st.spi.src==='mri'&&!SPM&&!SPMp)loadSpMRI().then(spDraw).catch(e=>{$('spRo').textContent='Spine MRI could not load ('+e.message+')'});
   const host=spPane.querySelector('.spcv'),cv=$('spCv');const d=spSize(cv,host);const V=drawSpine(cv,src);spPane._V=V;spPane._d=d;
-  const c=st.spc,pl=spPlane();$('spRo').textContent=(st.cordMode&&src==='mri'?'Tracts: PAM50 white-matter atlas, textbook colours · ':'')+(src==='mri'?(SPW&&wsK(pz)!=null?'Population T2 (56 adults, centre ±25 mm; PAM50 in the canal C1–L1); the sides are a synthetic T2 of the reference model — not a scan':inPam||st.spi.plane!=='ax'?'PAM50 T2 template (centre, C1–L1) blended into a synthetic T2 of the reference model — not a scan':'Synthetic T2 of the reference model (below the population templates) — not a scan'):'CT-style rendering (soft-tissue window) of the reference model — not a scan')+(st.spi.src==='mri'&&src==='ct'?' · outside the MRI template (C1–L1), CT shown':'')+' · '+pwLevelAt(c[2]);
+  const c=st.spc,pl=spPlane();$('spRo').textContent=(st.cordMode&&src==='mri'?'Tracts: PAM50 white-matter atlas, textbook colours · ':'')+(src==='mri'&&SPMOD==='T1'?(SPW1?(wsK(pz,false,SPW1)!=null?'Population T1 (58 adults, MPRAGE, about ±85 mm wide); outside it a synthetic T1 of the reference model — not a scan':'Synthetic T1 of the reference model (outside the population T1) — not a scan'):'Loading the population T1 …'):src==='mri'?(SPW&&wsK(pz)!=null?'Population T2 (56 adults, centre ±25 mm; PAM50 in the canal C1–L1); the sides are a synthetic T2 of the reference model — not a scan':inPam||st.spi.plane!=='ax'?'PAM50 T2 template (centre, C1–L1) blended into a synthetic T2 of the reference model — not a scan':'Synthetic T2 of the reference model (below the population templates) — not a scan'):'CT-style rendering (soft-tissue window) of the reference model — not a scan')+(st.spi.src==='mri'&&src==='ct'?' · outside the MRI template (C1–L1), CT shown':'')+' · '+pwLevelAt(c[2]);
   const sl=$('spSl'),W=regWindow(st.pwSeg);if(pl.obl){sl.min=-25;sl.max=25;sl.value=st.spi.oOff||0}else if(pl.ax===2){sl.min=W.zb;sl.max=W.zt;sl.value=c[2]}else if(pl.ax===0){sl.min=-40;sl.max=40;sl.value=c[0]}else{sl.min=SPX.cy(c[2])-60;sl.max=SPX.cy(c[2])+60;sl.value=c[1]}
   $('spPos').textContent=(pl.obl?'offset ':pl.ax===2?'z ':pl.ax===0?'x ':'y ')+(+sl.value).toFixed(1)+' mm';
   spPane.querySelectorAll('#spPl button[data-v^="tr"]').forEach(b=>b.hidden=!(st.tab==='splan'&&st.sx.cur));
