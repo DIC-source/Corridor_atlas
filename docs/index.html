@@ -1928,12 +1928,14 @@ function buildBone(G){const S=SPX,c=S.cy,g=new THREE.Group();G.add(g);PARTP={};V
   const strip=(pts,w,mat,nm)=>{const m=new THREE.Mesh(varTube(pts,pts.map(()=>w),12),mat);m.scale.set(1,1,1);m.userData.name=nm;m.userData.grp='lig';G.add(m)};
   strip(pll.slice(0,24),1.8,pllMat,'Posterior longitudinal ligament (front of the canal)')}
 let spRibMat=null;
-function buildVA2(G){const S=SPX,L=S.L,c=S.cy,g=new THREE.Group();G.add(g);const m=new THREE.MeshToonMaterial({color:new THREE.Color('#c0392b'),gradientMap:grad});
+let SPVA=[];function buildVA2(G){SPVA=[];const S=SPX,L=S.L,c=S.cy,g=new THREE.Group();G.add(g);const m=new THREE.MeshToonMaterial({color:new THREE.Color('#c0392b'),gradientMap:grad});
   for(const s of [-1,1]){const sd=s>0?'R':'L';const pts=[[s*30,c(S.VB.T1.c)+30,S.VB.T1.c-6],[s*24,L.C7.body[0]+4,S.VB.C7.c]];
     for(const n of ['C6','C5','C4','C3','C2']){const t=L[n]['tf'+sd];pts.push(t?[t[0],t[1],(S.VB[n].top+S.VB[n].bot)/2]:[s*(L[n].a+9),L[n].cy+4,S.VB[n].c])}
     const t1=L.C1['tf'+sd]||[s*27,L.C1.cy+4,0];const z1=(S.VB.C1.top+S.VB.C1.bot)/2;const la=L.C1['lam'+sd]||[s*12,L.C1.cy-14,z1];
     pts.push([t1[0],t1[1],z1],[t1[0]*0.95,t1[1]-8,z1+5],[la[0]*1.1,la[1]+2,S.VB.C1.top+2.5],[s*7,c(-66)-3,-63],[s*4,c(-60)+5,-56]);
-    const mesh=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),140,1.9,10,false),m);mesh.userData.name=(s<0?'Left':'Right')+' vertebral artery (V2 in the transverse foramina C6–C1, V3 over the C1 posterior arch)';mesh.userData.grp='art';g.add(mesh);
+    const vcu=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),vnm=(s<0?'Left':'Right')+' vertebral artery (V2 in the transverse foramina C6–C1, V3 over the C1 posterior arch)';
+    const mesh=new THREE.Mesh(new THREE.TubeGeometry(vcu,140,1.9,10,false),m);mesh.userData.name=vnm;mesh.userData.grp='art';g.add(mesh);
+    SPVA.push({cu:vcu,r:1.9,mk:'art',name:vnm,grp:'art',lv:null});   // also in the slices (plate, CT, MRI flow void): added to SPT_TUBES by buildRegions
     if(s<0)SPL.push({lv:'c12',at:pts[pts.length-3],t:'Vertebral artery (V3)',f:'繞過 C1 後弓上緣；C1–C2 手術最大風險'},{lv:'c56',at:pts[3],t:'Vertebral artery (V2)',f:'在橫突孔內，鉤椎關節外側'})}}
 
 // tube with a radius profile along a polyline
@@ -2070,7 +2072,7 @@ function buildSpine(sc){const S=SPX,c=S.cy,G=new THREE.Group();sc.add(G);pSpine=
   const zsac=[];for(let zz=-66;zz>=S.sacBot;zz-=4)zsac.push(zz);const sacP=zsac.map(zz=>new THREE.Vector3(0,c(zz),zz));
   Object.assign(ln(ghost(varTube(sacP,zsac.map(zz=>Math.min(8.2,Math.max(1.5,(zz-S.sacBot)*0.5+1.5))),24),'#a9cde4',.13)).userData,{name:'Dural (thecal) sac with CSF',grp:'cord'});
   const zc=[];for(let zz=-72;zz>=S.conus;zz-=2)zc.push(zz);const cP=zc.map(zz=>new THREE.Vector3(0,c(zz),zz));
-  const cord=ln(ghost(varTube(cP,zc.map(S.cr),28),'#e8d4bc',.22));Object.assign(cord.userData,{name:'Spinal cord',grp:'cord'});const gm=ln(ghost(varTube(cP,zc.map(zz=>S.cr(zz)*0.45),16),'#d7a698',.26));Object.assign(gm.userData,{name:'Spinal grey matter',grp:'cord'});
+  const cord=ln(ghost(varTube(cP,zc.map(S.cr),28),'#f1d8c6',.82));cord.material.depthWrite=true;cord.renderOrder=2;Object.assign(cord.userData,{name:'Spinal cord',grp:'cord'});const gm=ln(ghost(varTube(cP,zc.map(zz=>S.cr(zz)*0.45),16),'#d7a698',.26));Object.assign(gm.userData,{name:'Spinal grey matter',grp:'cord'});
   const fil=[];for(let zz=S.conus;zz>=S.V[S.V.length-1].c;zz-=6)fil.push(new THREE.Vector3(0,c(zz)-1,zz));Object.assign(ln(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fil),new THREE.LineBasicMaterial({color:0x8a7a6a}))).userData,{name:'Filum terminale',grp:'cord'});
   // 31 pairs of spinal nerves: root leaves its segment, runs down the canal (cauda equina below the conus), DRG in the foramen
   const rootMat=new THREE.MeshLambertMaterial({color:0xd6b25a,transparent:true,opacity:.75}),drgMat=new THREE.MeshLambertMaterial({color:0xc99a3a,transparent:true,opacity:.85});
@@ -2180,7 +2182,7 @@ function intradural(n,s,zo,dy){const S=SPX,c=S.cy,zs=RT[n].zs,pts=[];const order
   const at=z=>{let rank=0;for(let j=0;j<k;j++){const q=RT[order[j]];if(q.zo<z&&q.zs>z-0.1)rank++}const cr=S.cr(z),cord=z>S.conus;
     const x=Math.max(cord?cr+0.7:0.8,canalA(z)-1.5-rank*0.95);return [s*x,c(z)+dy-rank*0.4*(dy>0?1:-1)*0+(cord?0:1.2-rank*0.5),z]};
   const p0=cordPt(zs,s,dy<0?'d':'v');pts.push(p0);if(zs-zo>6){for(let z=zs-3;z>zo+2;z-=Math.max(3,(zs-zo)/12))pts.push(at(z))}pts.push(at(zo));return pts}
-function buildRegions(G){PWREGL.length=0;SPT_TUBES.length=0;SPT_BALLS.length=0;const S=SPX,c=S.cy,L=S.L,VB=S.VB;
+function buildRegions(G){PWREGL.length=0;SPT_TUBES.length=0;SPT_BALLS.length=0;SPT_TUBES.push(...SPVA);const S=SPX,c=S.cy,L=S.L,VB=S.VB;
   const za=[];for(let z=-62;z>=S.conus;z-=3)za.push(z);
   tubeD(G,za.map(z=>cordPt(z,1,'asa')),0.5,'art','Anterior spinal artery (anterior median fissure)','art',null);
   for(const s of [-1,1])tubeD(G,za.map(z=>cordPt(z,s,'psa')),0.34,'art','Posterior spinal artery ('+(s>0?'right':'left')+', posterolateral sulcus)','art',null);
@@ -2656,9 +2658,15 @@ function spSynth(V,W,H,pl,bones,soft,lung,hits,ow,oh){if(!soft.length)return nul
   // vertebrae and ribs: fatty marrow (intermediate-bright) inside a black cortex
   bones.filter(b=>b.kind!=='disc').forEach(b=>{F(b,spT2('marrow'),0,'marrow');n.lineWidth=1.3*V.k;n.strokeStyle='rgb(10,0,0)';n.stroke()});
   const c2=spSynth.c2||(spSynth.c2=document.createElement('canvas'));c2.width=ow;c2.height=oh;const m=c2.getContext('2d',{willReadFrequently:true});m.imageSmoothingEnabled=true;m.imageSmoothingQuality='high';m.drawImage(c,0,0,ow,oh);
+  // vessel canvas (R artery, G vein): drawn over the final image as flow voids, also where the real templates are shown,
+  // since an average of 56 people keeps the big vessels only blurred and the small ones not at all
+  const c4=spSynth.c4||(spSynth.c4=document.createElement('canvas'));c4.width=w;c4.height=h;const n4=c4.getContext('2d');n4.setTransform(w/W,0,0,h/H,0,0);n4.fillStyle='#000';n4.fillRect(0,0,W,H);
+  for(const sh of soft)if(sh.kind==='art'||sh.kind==='vein'){n4.beginPath();for(const L of sh.loops){L.forEach((p,i)=>{const X=V.sx(p[0]),Y=V.sy(p[1]);i?n4.lineTo(X,Y):n4.moveTo(X,Y)});n4.closePath()}n4.fillStyle=sh.kind==='art'?'#f00':'#0f0';n4.fill('evenodd')}
+  for(const hh of hits){const t=hh.t;if((t.grp==='art'||t.grp==='vein')&&hh.r>0.6){n4.beginPath();n4.arc(V.sx(hh.u),V.sy(hh.v),hh.r*V.k,0,7);n4.fillStyle=t.grp==='art'?'#f00':'#0f0';n4.fill()}}
   const d=m.getImageData(0,0,ow,oh).data,N=ow*oh,v=new Float32Array(N),cm=new Uint8Array(N);for(let o=0;o<N;o++){v[o]=d[o*4];cm[o]=d[o*4+1]>60?1:0}
   m.clearRect(0,0,ow,oh);m.drawImage(c3,0,0,ow,oh);const e=m.getImageData(0,0,ow,oh).data,tx=new Uint8Array(N*3);for(let o=0;o<N;o++){tx[o*3]=e[o*4];tx[o*3+1]=e[o*4+1];tx[o*3+2]=e[o*4+2]}
-  return {v,c:cm,tx}}
+  m.clearRect(0,0,ow,oh);m.drawImage(c4,0,0,ow,oh);const g4=m.getImageData(0,0,ow,oh).data,vs=new Uint8Array(N*2);for(let o=0;o<N;o++){vs[o*2]=g4[o*4];vs[o*2+1]=g4[o*4+1]}
+  return {v,c:cm,tx,vs}}
 // tissue texture for the synthetic T2, as a fixed field in body coordinates (so it stays put when the slice moves):
 // smooth lattice ("value") noise. Muscle: fine grain stretched along the fibres (head-foot) and thin bright fat septa;
 // marrow: mottled; subcutaneous fat: faint darker fibrous septa. Real T2 shows all three; flat fills read as plastic.
@@ -2693,7 +2701,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
     // computed at about 0.45 mm per pixel (the template's voxels are 0.5 mm, the model is blurred to ~0.9 mm), then scaled up smoothly:
     // many fewer pixels than the screen, and the plane is walked incrementally instead of mapping every pixel
     const sc=Math.min(1,2.2/k),w=Math.max(16,Math.round(W*sc)),h=Math.max(16,Math.round(H*sc)),fx=W/w,fy=H/h,N=w*h;
-    const T=spSynth(V,W,H,pl,bones,soft,lung,hits,w,h),pg=new Float32Array(N),pw=new Float32Array(N),gy=new Float32Array(N),sw=new Float32Array(N),cw=new Float32Array(N);
+    const _t0=performance.now(),T=spSynth(V,W,H,pl,bones,soft,lung,hits,w,h),_t1=performance.now(),pg=new Float32Array(N),pw=new Float32Array(N),gy=new Float32Array(N),sw=new Float32Array(N),cw=new Float32Array(N);
     const P0=to3(pl,V.ux(fx*0.5),V.vy(fy*0.5)),P1=to3(pl,V.ux(fx*1.5),V.vy(fy*0.5)),P2=to3(pl,V.ux(fx*0.5),V.vy(fy*1.5)),du=[P1[0]-P0[0],P1[1]-P0[1],P1[2]-P0[2]],dv=[P2[0]-P0[0],P2[1]-P0[1],P2[2]-P0[2]];
     const ZC=new Map(),zi=z=>{const key=Math.round(z*20);let o=ZC.get(key);if(o)return o;const kk=SPM?pamK(z):null,kr=kk==null?-1:Math.round(kk);
       o={cy:SPX.cy(z),k:kr>=0&&kr<(SPM?SPM.dims[2]:0)?kr:-1,ze:SPM?pamZEdge(z):-1,R:z>SPX.sacBot&&z<-68?Math.min(8.2,Math.max(1.5,(z-SPX.sacBot)*0.5+1.5)):0,cr:z>SPX.conus-2?SPX.cr(z):0};if(o.k>=0)o.c=SPM.cen[o.k];
@@ -2724,11 +2732,13 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
     // display window: as on a clinical T2, CSF is allowed to saturate (white at ~0.7 of the CSF signal) so fat, marrow and muscle spread over the grey scale
     const dg=SPW?255/(0.7*200*aw):1;
     const img=new ImageData(w,h),D=img.data,k2=SPW?0:Math.max(0,(185-200*a)/40);
+    const _t2=performance.now();
     for(let o=0;o<N;o++){let tv=T?(T.c[o]?T.v[o]:(T.v[o]*(1-sw[o])+226*sw[o])*(1-cw[o])+92*cw[o]):0;
       if(T&&T.tx&&rw[o]<0.97){const t3=o*3,mu=T.tx[t3]/255,ma=T.tx[t3+1]/255,fa=T.tx[t3+2]/255;if(mu+ma+fa>0.02){const q=o%w,r=(o-q)/w,X=P0[0]+q*du[0]+r*dv[0],Y=P0[1]+q*du[1]+r*dv[1],Z=P0[2]+q*du[2]+r*dv[2];tv=spTex(X,Y,Z,mu,ma,fa*(1-sw[o]),tv)}}
       const sv=T?(a*tv+Math.max(0,tv-160)*k2)*gy[o]:0,wt=rw[o];
-      let v=(wt*rf[o]+(1-wt)*sv)*dg;v=Math.sqrt(v*v+36)+SPNZ[(o*2654435761>>>0)&65535]*(1-wt*0.6);v=v<0?0:v>255?255:v;D[o*4]=D[o*4+1]=D[o*4+2]=v;D[o*4+3]=255}
+      let v=(wt*rf[o]+(1-wt)*sv)*dg;if(T&&T.vs){const fa=T.vs[o*2]/255,fv=T.vs[o*2+1]/255;if(fa>0)v=v*(1-fa)+6*fa;if(fv>0)v=v*(1-fv)+34*fv}v=Math.sqrt(v*v+36)+SPNZ[(o*2654435761>>>0)&65535]*(1-wt*0.6);v=v<0?0:v>255?255:v;D[o*4]=D[o*4+1]=D[o*4+2]=v;D[o*4+3]=255}
     if(window.__mriDbgOn)window.__mriDbg={T,qw,qg,pw,pg,rw,rf,w,h,D:img.data,sw,cw};
+    window.__spT={synth:_t1-_t0,sample:_t2-_t1,final:performance.now()-_t2,N};
     const oc=spSynth.o||(spSynth.o=document.createElement('canvas'));oc.width=w;oc.height=h;oc.getContext('2d').putImageData(img,0,0);
     x.fillStyle='#000';x.fillRect(0,0,W,H);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(oc,0,0,W,H);
     if(!SPM||!T){x.fillStyle='#9aa5b1';x.font=(12*spD)+'px '+getComputedStyle(document.body).fontFamily;x.textAlign='center';x.fillText(!SPM&&SPMp||!T&&SPSOFTp&&!SPSOFT.length?'Loading…':'',W/2,22*spD)}
