@@ -14,15 +14,32 @@ R = sys.argv[2] if len(sys.argv) > 2 else '1'
 DST = sys.argv[3] if len(sys.argv) > 3 else ('../docs/spine-ws1.wasm' if MOD == 'T1w' else '../docs/spine-ws.wasm')
 g = json.load(open(O + '/grid.json'))
 A = np.load(f'{O}/tmpl{R}.npy').astype(np.float32); C = np.load(f'{O}/count{R}.npy').astype(np.float32)
+import scipy.ndimage as ndi
+if MOD == 'T1w':
+    # MPRAGE with a posterior coil: a smooth gain from back to front that the per-level cord reference does not remove;
+    # N4 (ANTs) takes it out of the mean image, then the cord is put back at 1000
+    import ants
+    msk = ants.from_numpy(((C >= 3) & (A > 80)).astype(np.float32))
+    A2 = ants.n4_bias_field_correction(ants.from_numpy(A), mask=msk, shrink_factor=4, convergence={'iters': [50, 50, 30], 'tol': 1e-7}, spline_param=120).numpy()
+    cu = int(round(-g['u0'] / g['step'])); cv = int(round(-g['v0'] / g['step']))
+    a0, a1 = A[cu - 1:cu + 2, cv - 1:cv + 2], A2[cu - 1:cu + 2, cv - 1:cv + 2]
+    A = A2 * (np.median(a0[a0 > 0]) / np.median(a1[a1 > 0]))
+OUTSTEP = float(os.environ.get('OUTSTEP', 1.5 if MOD == 'T1w' else 1.0))   # the wide T1 is stored at 1.5 mm (download size)
 t2 = np.clip(A / 1000 * R0, 0, 255).round().astype(np.uint8)
 # body mask per axial slice (template person's outline): blurred signal above air, holes filled, feathered 3 mm,
 # so the viewer does not paint the template's air over the reference body (or its body over the reference's air)
-import scipy.ndimage as ndi
 B = ndi.gaussian_filter(A, (2, 2, 1)) > 60
 B = np.stack([ndi.binary_fill_holes(ndi.binary_closing(B[:, :, k], iterations=3)) for k in range(B.shape[2])], -1)
 Bf = np.clip(ndi.distance_transform_edt(B, sampling=(1, 1, 50)) / 3, 0, 1)
 w = (np.clip((C - 2) / 6, 0, 1) * Bf * 255).round().astype(np.uint8)
-t2b = np.ascontiguousarray(t2.transpose(2, 1, 0)).tobytes(); wb = np.ascontiguousarray(w.transpose(2, 1, 0)).tobytes()
+def resamp(a, order=1):
+    if OUTSTEP == g['step']: return a
+    f = OUTSTEP / g['step']; sh = [int((n - 1) / f) + 1 for n in a.shape]
+    co = np.meshgrid(*[np.arange(n) * f for n in sh], indexing='ij')
+    src = ndi.gaussian_filter(a.astype(np.float32), 0.4 * f) if order else a
+    return ndi.map_coordinates(src, co, order=order).round().clip(0, 255).astype(np.uint8)
+t2o, wo = resamp(t2), resamp(w)
+t2b = np.ascontiguousarray(t2o.transpose(2, 1, 0)).tobytes(); wb = np.ascontiguousarray(wo.transpose(2, 1, 0)).tobytes()
 # tissue signal over CSF, measured on the template itself; used for the synthetic sides so they continue the real image
 import os
 # posterior soft tissue split in two clusters (muscle, fat) per level; marrow = vertebral body centre; discs from the disc mid-planes
@@ -49,7 +66,8 @@ gd = np.isfinite(lev); lev = np.interp(np.arange(len(lev)), np.where(gd)[0], lev
 print('tissue / reference', tis)
 # per-level vertebral body front (template mm from the canal centre), for scaling the template to the reference skeleton
 geom = json.load(open(O + '/geom.json')) if os.path.exists(O + '/geom.json') else {}
-h = {'mod': MOD, 'r0': R0, 'lev': [round(float(x), 3) for x in lev], 'front': {k: v[0] for k, v in geom.items()}, 'tis': tis, 'dims': list(A.shape), 'u0': g['u0'], 'v0': g['v0'], 'step': g['step'], 'lm': g['landmarks'], 'n': g['n'],
+lev = np.interp(np.arange(t2o.shape[2]) * OUTSTEP / g['step'], np.arange(len(lev)), lev)   # per stored slice
+h = {'mod': MOD, 'r0': R0, 'lev': [round(float(x), 3) for x in lev], 'front': {k: v[0] for k, v in geom.items()}, 'tis': tis, 'dims': list(t2o.shape), 'u0': g['u0'], 'v0': g['v0'], 'step': OUTSTEP, 'lm': g['landmarks'], 'n': g['n'],
      'src': f'OpenNeuro ds005616 Whole-Spine (CC0), 3D {MOD} 1 mm; straightened, level-normalised, SyN-registered mean',
      't2': [0, len(t2b)], 'w': [len(t2b), len(wb)]}
 hb = json.dumps(h).encode()
