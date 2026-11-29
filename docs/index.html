@@ -49,6 +49,10 @@ header.top .sub{color:var(--muted);font-size:12px}
 .seg button{border:0;background:transparent;padding:3px 8px;cursor:pointer;font-size:12px}
 .wsmode button{min-width:118px}
 .ws-spine .tabs button svg{display:none}
+/* the brain's long pathways live in the Brain atlas (Pathways tab); the spine's region picker starts at C0 */
+.ws-spine #pwSeg button[data-v="brain"]{display:none}
+body:not(.ws-spine) #pwSeg{display:none}
+.ws-spine .regB,body:not(.ws-spine) .regT{display:none}
 .wspick{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(2px);padding:16px}
 .wspick[hidden],.tabs button[hidden]{display:none!important}
 .wscard{width:min(640px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.18)}
@@ -276,8 +280,6 @@ details.mini[open]>summary::before,.rank details[open]>summary::before{backgroun
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
-</head>
-<body>
 <header class="top">
   <h1>Corridor Atlas</h1>
   <div class="seg big wsmode" id="wsMode" role="group" aria-label="Workspace"><button data-v="brain" aria-pressed="true">Brain atlas</button><button data-v="spine" aria-pressed="false">Spinal pathways</button></div>
@@ -505,7 +507,7 @@ details.mini[open]>summary::before,.rank details[open]>summary::before{backgroun
       GPi, red nucleus, substantia nigra: ATAG (Keuken et al., 2014).<br>
       Cerebellar lobules: SUIT (Diedrichsen et al., 2009), CC BY-NC 3.0, non-commercial.<br>
       Optic radiation loops: the Meyer and Baum loop layers are schematic bundles placed on template landmarks (LGN, temporal horn, atrium, calcarine banks), with the Meyer loop tip at the level of the temporal-horn tip (Yogarajah M et al. Brain 2009;132:1656–68), because the group-average optic radiation truncates the loop. Both count as optic radiation in the risk score.<br>
-      Spine imaging (Pathways tab): MRI = PAM50 T2 template and its white- and grey-matter atlas (De Leener B et al. NeuroImage 2018;165:170–179; Spinal Cord Toolbox), C1–L1 only, the straightened template mapped level by level onto this spine. Around it, a whole-spine population T2 built for this tool from the OpenNeuro "Whole-Spine" dataset ds005616 (Molinier N, Bédard S, … Cohen-Adad J; 3D T2, 1 mm, CC0): 56 adults, each straightened along the canal, matched vertebra by vertebra and disc by disc (TotalSpineSeg labels), scaled to the CSF signal, registered with ANTs SyN and averaged; levels marked stenotic in the dataset left out for that person. It covers the centre ±25 mm from C1 to L2 in nearly everyone (L4 22, L5 11 people; no sacrum), so the sides and the sacrum stay synthetic. CT = a bone-window style rendering of the reference bone model cut by the slice plane, not a scan; no population-average CT of the whole spine is used.<br>
+      Spine imaging (Pathways tab): MRI = PAM50 T2 template and its white- and grey-matter atlas (De Leener B et al. NeuroImage 2018;165:170–179; Spinal Cord Toolbox), C1–L1 only, the straightened template mapped level by level onto this spine. Around it, a whole-spine population T2 built for this tool from the OpenNeuro "Whole-Spine" dataset ds005616 (Molinier N, Bédard S, … Cohen-Adad J; 3D T2, 1 mm, CC0): 56 adults, each straightened along the canal, matched vertebra by vertebra and disc by disc (TotalSpineSeg labels), scaled to the CSF signal, registered with ANTs SyN and averaged; levels marked stenotic in the dataset left out for that person. It covers the centre ±25 mm from C1 to L2 in nearly everyone (L4 22, L5 11 people; no sacrum), so the sides and the sacrum stay synthetic. MRI T1 uses the same dataset's 3D T1 (MPRAGE, 58 adults), built the same way but scaled to the cord signal, registered at 2 mm, corrected for the coil's front-to-back gain (N4) and stored at 1.5 mm; it is about ±85 mm wide, so the paraspinal muscles and psoas are real, while the viscera in front are blurred by averaging. Vessels on both MRIs are flow voids drawn from the reference model, since averaging keeps the great vessels only blurred and loses the small ones. CT = a bone-window style rendering of the reference bone model cut by the slice plane, not a scan; no population-average CT of the whole spine is used.<br>
       Spine (Pathways): vertebrae C1–L5, sacrum, discs and ribs are decimated meshes of BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution-Share Alike 2.1 Japan (a generic adult reference model, placed so its canal continues the atlas cord). Cord segments, roots, DRG, cauda equina, the long tracts of the cord and the sympathetic / parasympathetic outflow are schematic, drawn on the measured canal and pedicles; positions follow textbook cross-sections, not tractography.<br>
       Tracts: HCP-1065 population tractography atlas (Yeh, 2022, Nat Commun), CC BY-SA 4.0. Data were provided in part by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657).<br>
       Atlas files via the DSI Studio atlas repository (github.com/frankyeh/DSI-Studio-atlas).<br>
@@ -2165,7 +2167,7 @@ const lvOf=v=>typeof v==='string'?[v]:v||null;
 function tubeD(G,pts,r,mk,name,grp,lv,extra){if(pts.length<2)return null;const cu=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal');
   const m=new THREE.Mesh(new THREE.TubeGeometry(cu,Math.max(24,pts.length*14),r,8,false),pmat(mk));Object.assign(m.userData,{name,grp},extra||{});const L=lvOf(lv);if(L)m.userData.lv=L;G.add(m);SPT_TUBES.push({cu,r,mk,name,grp,lv:L});return m}
 function ballD(G,p,r,mk,name,grp,lv,sc){const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),pmat(mk));m.position.set(...p);if(sc)m.scale.set(...sc);Object.assign(m.userData,{name,grp});const L=lvOf(lv);if(L)m.userData.lv=L;G.add(m);SPT_BALLS.push({p,r:(sc?Math.max(...sc):1)*r,mk,name,grp,lv:L});return m}
-const SPT_TUBES=[],SPT_BALLS=[];window.__sp=()=>({spHitAt,spinePaths,cdPz,cdZ,cdP,cdPt:typeof cdPt!=='undefined'?cdPt:null,SPXr:SPX,spPlateCv,spBoneShapes,spPlane,spPane,spPrj,DZ,SPX,SPT_TUBES,SPT_BALLS,pSpine,st,SPSOFT,SPM:()=>SPM});
+const SPT_TUBES=[],SPT_BALLS=[];window.__sp=()=>({spHitAt,spinePaths,cdPz,cdZ,cdP,cdPt:typeof cdPt!=='undefined'?cdPt:null,SPXr:SPX,spPlateCv,spBoneShapes,spPlane,spPane,spPrj,DZ,SPX,SPT_TUBES,SPT_BALLS,pSpine,st,SPSOFT,SPM:()=>SPM,ml:(m,pl)=>meshLoops(m,pl)});
 const LB=(key,at,t,f,grp,obj)=>{if(at&&at.every(Number.isFinite))PWREGL.push({key,at,t,f,grp,obj})};
 function drawRoot(G,lv,n,s,P,role){const side=s>0?'right':'left';
   const lets=(arr,mk,lab)=>arr&&arr.forEach(q=>tubeD(G,q,0.22,mk,lab+' '+n+' ('+side+')','roots',lv));
@@ -2388,7 +2390,7 @@ function pwVis(){if(!pScene)return;const R=st.pwSeg,seg=R!=='brain',reg=PWREG[R]
 
 // ---- Pathways tab panel
 const legend=document.createElement('div');legend.className='pwpanel';legend.id='pwleg';
-legend.innerHTML=`<div class="sec"><span class="step">1</span>Region</div>
+legend.innerHTML=`<div class="sec"><span class="step">1</span><span class="regT">Region</span><span class="regB">Brain pathways</span></div>
 <div class="seg pwreg" id="pwSeg" role="group" aria-label="Region">${Object.entries(PWREG).map(([k,r])=>`<button type="button" data-v="${k}" aria-pressed="${k==='brain'}">${r.lab}</button>`).join('')}</div>
 <p class="note" id="pwNote"></p>
 <div class="sec"><span class="step">2</span>View</div>
@@ -2548,13 +2550,30 @@ function meshLoops(m,pl){const g=m.geometry,P=g.attributes.position.array,I=g.in
   let sd,uvOf;if(pl.obl){const o=pl.o,n=pl.n,a=pl.uv,b=pl.vv;const c=[(bb.min.x+bb.max.x)/2,(bb.min.y+bb.max.y)/2,(bb.min.z+bb.max.z)/2],r=bb.max.distanceTo(bb.min)/2;if(Math.abs(vdot(v3s(c,o),n))>r)return [];
     sd=i=>(P[i*3]-o[0])*n[0]+(P[i*3+1]-o[1])*n[1]+(P[i*3+2]-o[2])*n[2];uvOf=(i,j,t)=>{const x=P[i*3]+(P[j*3]-P[i*3])*t-o[0],y=P[i*3+1]+(P[j*3+1]-P[i*3+1])*t-o[1],z=P[i*3+2]+(P[j*3+2]-P[i*3+2])*t-o[2];return [x*a[0]+y*a[1]+z*a[2],x*b[0]+y*b[1]+z*b[2]]}}
   else{const lo=[bb.min.x,bb.min.y,bb.min.z][ax],hi=[bb.max.x,bb.max.y,bb.max.z][ax];if(val<lo||val>hi)return [];sd=i=>P[i*3+ax]-val;uvOf=(i,j,t)=>[P[i*3+U]+(P[j*3+U]-P[i*3+U])*t,P[i*3+V]+(P[j*3+V]-P[i*3+V])*t]}
-  const segs=[],ek=(a,b)=>a<b?a+'_'+b:b+'_'+a,pt={};
+  // weld vertices that share a position (meshes exported with split normals or UV seams duplicate them), so the cut
+  // segments chain into whole loops instead of dozens of fragments
+  if(!g.userData.cn){const cn=new Int32Array(P.length/3),h=new Map();for(let i=0;i<cn.length;i++){const k=Math.round(P[i*3]*200)+','+Math.round(P[i*3+1]*200)+','+Math.round(P[i*3+2]*200);let j=h.get(k);if(j===undefined){j=i;h.set(k,i)}cn[i]=j}g.userData.cn=cn}
+  const CN=g.userData.cn;
+  const segs=[],ek=(a,b)=>{a=CN[a];b=CN[b];return a<b?a+'_'+b:b+'_'+a},pt={};
   const cut=(a,b)=>{const k=ek(a,b);if(pt[k])return k;const da=sd(a),db=sd(b),t=da/(da-db);pt[k]=uvOf(a,b,t);return k};
   for(let f=0;f<I.length;f+=3){const a=I[f],b=I[f+1],c=I[f+2];const sa=sd(a)>0,sb=sd(b)>0,sc=sd(c)>0;if(sa===sb&&sb===sc)continue;
     const e=[];if(sa!==sb)e.push(cut(a,b));if(sb!==sc)e.push(cut(b,c));if(sc!==sa)e.push(cut(c,a));if(e.length===2)segs.push(e)}
   const adj={};for(const [a,b] of segs){(adj[a]=adj[a]||[]).push(b);(adj[b]=adj[b]||[]).push(a)}
-  const used=new Set(),loops=[];for(const [a] of segs){if(used.has(a))continue;const L=[a];used.add(a);let cur=a,prev=null;for(;;){const nx=(adj[cur]||[]).find(q=>q!==prev&&!used.has(q));if(!nx)break;used.add(nx);L.push(nx);prev=cur;cur=nx}if(L.length>2)loops.push(L.map(k=>pt[k]))}
-  return loops}
+  // walk each chain from an open end when it has one (a walk started mid-chain only covers half of it)
+  const used=new Set(),ch=[];const walk=a=>{const L=[a];used.add(a);let cur=a,prev=null;for(;;){const nx=(adj[cur]||[]).find(q=>q!==prev&&!used.has(q));if(!nx)break;used.add(nx);L.push(nx);prev=cur;cur=nx}return L};
+  for(const k in adj)if(adj[k].length===1&&!used.has(k))ch.push(walk(k));for(const [a] of segs)if(!used.has(a))ch.push(walk(a));
+  let loops=ch.map(L=>L.map(k=>pt[k]));
+  // open chains (a mesh that is not watertight, or one cut off at the end of the model): first join ends within 4 mm;
+  // then the long pieces left open (e.g. the front and back skin of the trunk in a sagittal cut, whose ends lie on the model's
+  // top and bottom edges) to each other, nearest end first, so they close into one region instead of thin slivers
+  const d2=(p,q)=>(p[0]-q[0])**2+(p[1]-q[1])**2,gap=L=>d2(L[0],L[L.length-1]);
+  const join=(pool,md)=>{const out=[];pool=pool.slice();while(pool.length){let L=pool.shift();for(;;){if(gap(L)<16&&L.length>2)break;const e=L[L.length-1];let bi=-1,bd=md,rv=false;pool.forEach((Q,i)=>{const a=d2(e,Q[0]),b=d2(e,Q[Q.length-1]);if(a<bd){bd=a;bi=i;rv=false}if(b<bd){bd=b;bi=i;rv=true}});
+      if(bi<0)break;const Q=pool.splice(bi,1)[0];L=L.concat(rv?Q.slice().reverse():Q)}out.push(L)}return out};
+  const isOpen=L=>gap(L)>16;let op=loops.filter(isOpen);
+  if(op.length>1){loops=loops.filter(L=>!isOpen(L)).concat(join(op,16));
+    const span=L=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of L){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return Math.max(b-a,d-c)};
+    op=m.userData&&m.userData.cl==='skin'?loops.filter(L=>{const sp=span(L);return sp>40&&gap(L)>Math.max(16,(0.15*sp)**2)}):[];if(op.length>1)loops=loops.filter(L=>!op.includes(L)).concat(join(op,9e4))}
+  return loops.filter(L=>L.length>2)}
 // tube centrelines ∩ plane
 function tubeHits(pl){const out=[];const pv=q=>spPrj(pl,[q.x,q.y,q.z]);
   for(const t of SPT_TUBES){if(!t.P)t.P=t.cu.getPoints(Math.max(20,Math.round(t.cu.getLength()/1.5)));const P=t.P;
@@ -2650,7 +2669,7 @@ function spSynth(V,W,H,pl,bones,soft,lung,hits,ow,oh){if(!soft.length)return nul
   const c3=spSynth.c3||(spSynth.c3=document.createElement('canvas'));c3.width=w;c3.height=h;const n3=c3.getContext('2d');n3.setTransform(w/W,0,0,h/H,0,0);n3.fillStyle='#000';n3.fillRect(0,0,W,H);
   const CLS={mus:'#f00',bone2:'#0f0',marrow:'#0f0',skin:'#00f'};
   // class canvas; the skin is filled loop by loop with no holes, so everything inside the body outline counts as body
-  const F=(sh,v,g,cl)=>{P(sh);n.fillStyle='rgb('+v+','+(g||0)+',0)';n.fill('evenodd');n3.fillStyle=CLS[cl]||'#010000';const lp=L=>L.forEach((p,i)=>{const X=V.sx(p[0]),Y=V.sy(p[1]);i?n3.lineTo(X,Y):n3.moveTo(X,Y)});
+  const F=(sh,v,g,cl)=>{n.fillStyle='rgb('+v+','+(g||0)+',0)';if(sh.kind==='skin')for(const L of sh.loops){P({loops:[L]});n.fill()}else{P(sh);n.fill('evenodd')}n3.fillStyle=CLS[cl]||'#010000';const lp=L=>L.forEach((p,i)=>{const X=V.sx(p[0]),Y=V.sy(p[1]);i?n3.lineTo(X,Y):n3.moveTo(X,Y)});
     if(cl==='skin')for(const L of sh.loops){n3.beginPath();lp(L);n3.closePath();n3.fill()}else{n3.beginPath();for(const L of sh.loops){lp(L);n3.closePath()}n3.fill('evenodd')}};
   n.fillStyle='#000';n.fillRect(0,0,W,H);
   const t1=SPMOD==='T1',kv=(name,kind)=>t1?SPT1[kind]*226:SPT2N[name]??SPT2[kind];
@@ -2719,7 +2738,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
       const wk=SPW_?wsK(z,false,SPW_):null;if(wk!=null){o.w0=Math.floor(wk);o.w1=Math.min(SPW_.dims[2]-1,o.w0+1);o.wf=wk-o.w0;o.ws=1/wsScale(z,SPW_);o.wz=cl(wk/8)*cl((SPW_.dims[2]-1-wk)/8)}else o.w0=-1;
       if(SPW_&&SPW_.lev){const kr=wsK(z,true,SPW_),L=SPW_.lev,j=kr==null?0:Math.max(0,Math.min(L.length-1,Math.round(kr)));o.lv=L[j]}else o.lv=1;ZC.set(key,o);return o};
     const d0=SPM_?SPM_.dims[0]:0,d1=SPM_?SPM_.dims[1]:0,TV=SPM_?SPM_.T2:null,cl=v=>v<0?0:v>1?1:v;
-    const qg=new Float32Array(N),qw=new Float32Array(N),e0=SPW_?SPW_.dims[0]:0,e1=SPW_?SPW_.dims[1]:0,EV=SPW_?SPW_.T2:null,EW=SPW_?SPW_.W:null,u0=SPW_?SPW_.u0:0,v0=SPW_?SPW_.v0:0,
+    const qg=new Float32Array(N),qw=new Float32Array(N),e0=SPW_?SPW_.dims[0]:0,e1=SPW_?SPW_.dims[1]:0,EV=SPW_?SPW_.T2:null,EW=SPW_?SPW_.W:null,u0=SPW_?SPW_.u0:0,v0=SPW_?SPW_.v0:0,est=SPW_?SPW_.step:1,
       ws2=(k,fu,fv)=>{const i=Math.floor(fu),j=Math.floor(fv),a=fu-i,b=fv-j,B=k*e1*e0,o00=B+j*e0+i;return [(EV[o00]*(1-a)+EV[o00+1]*a)*(1-b)+(EV[o00+e0]*(1-a)+EV[o00+e0+1]*a)*b,(EW[o00]*(1-a)+EW[o00+1]*a)*(1-b)+(EW[o00+e0]*(1-a)+EW[o00+e0+1]*a)*b]};
     for(let r=0;r<h;r++)for(let q=0;q<w;q++){const o=r*w+q,X=P0[0]+q*du[0]+r*dv[0],Y=P0[1]+q*du[1]+r*dv[1],Z=P0[2]+q*du[2]+r*dv[2],Zi=zi(Z),dy=Y-Zi.cy;
       // receive-coil shading: the spine coil lies behind the patient, so signal falls off towards the front
@@ -2728,7 +2747,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
       if(Zi.R){const e=dy*1.12;sw[o]=cl((Zi.R-Math.sqrt(X*X+e*e))/1.2+0.5);if(Zi.cr){const a=X*0.85,b=dy*1.25;cw[o]=cl((Zi.cr-Math.sqrt(a*a+b*b))/0.8+0.5)}}
       if(Zi.k>=0){const ii=Math.round(Zi.c[0]-2*X),jj=Math.round(Zi.c[1]+2*dy);if(ii>=0&&jj>=0&&ii<d0&&jj<d1){const g=TV[(Zi.k*d1+jj)*d0+ii];pg[o]=g;
         const ed=Math.min(Math.min(ii,d0-1-ii,jj,d1-1-jj)*0.5,Zi.ze),dc=Math.sqrt(X*X+dy*dy);pw[o]=cl((ed-1)/9)*cl((g-2)/14)*(Zi.w0>=0?cl((11-dc)/4):cl((27-dc)/13))}}
-      if(Zi.w0>=0){const tu=X*Zi.ws,fu=tu-u0,fv=dy*Zi.ws-v0;if(fu>=0&&fv>=0&&fu<e0-1&&fv<e1-1){const A=ws2(Zi.w0,fu,fv),B=ws2(Zi.w1,fu,fv),f=Zi.wf;qg[o]=A[0]+(B[0]-A[0])*f;
+      if(Zi.w0>=0){const tu=X*Zi.ws,fu=(tu-u0)/est,fv=(dy*Zi.ws-v0)/est;if(fu>=0&&fv>=0&&fu<e0-1&&fv<e1-1){const A=ws2(Zi.w0,fu,fv),B=ws2(Zi.w1,fu,fv),f=Zi.wf;qg[o]=A[0]+(B[0]-A[0])*f;
         qw[o]=(A[1]+(B[1]-A[1])*f)/255*Zi.wz*cl((-u0-Math.abs(tu))/9)*cl(fv/6)*cl((e1-1-fv)/14)}}}
     // grey levels of the model matched to the template where both exist (a gain only, so air stays black; outside the dural sac)
     let aw=T1m?1:(spDraw.aw||1);if(SPW_&&SPM_){let n=0,sxx=0,sxy=0;for(let o=0;o<N;o+=2)if(pw[o]>0.6&&qw[o]>0.6){n++;sxx+=qg[o]*qg[o];sxy+=qg[o]*pg[o]}if(n>150&&sxx>0)aw=spDraw.aw=Math.max(0.5,Math.min(2,sxy/sxx))}
@@ -2757,7 +2776,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
     if(st.spi.ovl){x.strokeStyle='rgba(255,255,255,.16)';x.lineWidth=spD;bones.forEach(b=>{path(b);x.stroke()})}}
   else if(style==='ct'){
     // soft-tissue window (W 400 / L 40): air and lung black, fat dark grey, CSF and muscle mid grey, blood and organs a little brighter, bone white
-    const g=v=>'rgb('+v+','+v+','+v+')',F=(sh,v)=>{path(sh);x.fillStyle=g(v);x.fill('evenodd')};
+    const g=v=>'rgb('+v+','+v+','+v+')',F=(sh,v)=>{x.fillStyle=g(v);if(sh.kind==='skin')for(const L of sh.loops){path({loops:[L]});x.fill()}else{path(sh);x.fill('evenodd')}};
     if(soft.length){x.fillStyle='#050505';x.fillRect(0,0,W,H);soft.filter(s=>s.kind==='skin').forEach(s=>F(s,64));if(lung)F(lung,14);
       soft.filter(s=>s.kind==='visc').forEach(s=>F(s,s.name==='Liver'||s.name==='Spleen'?146:134));soft.filter(s=>s.kind==='gut').forEach(s=>F(s,112));soft.filter(s=>s.kind==='air').forEach(s=>F(s,10));
       soft.filter(s=>s.kind==='mus').forEach(s=>F(s,126));soft.filter(s=>s.kind==='art'||s.kind==='vein').forEach(s=>F(s,138));soft.filter(s=>s.kind==='bone2').forEach(s=>{F(s,214);x.lineWidth=Math.max(1.2,0.9*k);x.strokeStyle=g(246);x.stroke()})}
@@ -2768,7 +2787,7 @@ function drawSpine(cv,style){const W=cv.width,H=cv.height,x=cv.getContext('2d');
     if(!spNoise.c){const c=document.createElement('canvas');c.width=c.height=128;const n=c.getContext('2d'),id=n.createImageData(128,128);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=22}n.putImageData(id,0,0);spNoise.c=c}
     x.fillStyle=x.createPattern(spNoise.c,'repeat');x.fillRect(0,0,W,H)}
   else{x.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--paper')||'#f2efe9';x.fillRect(0,0,W,H);
-    const F=(sh,f,sk,lw)=>{path(sh);x.fillStyle=f;x.fill('evenodd');if(sk){x.lineWidth=(lw||1)*spD;x.strokeStyle=sk;x.stroke()}};
+    const F=(sh,f,sk,lw)=>{x.fillStyle=f;if(sh.kind==='skin'){for(const L of sh.loops){path({loops:[L]});x.fill()}path(sh)}else{path(sh);x.fill('evenodd')}if(sk){x.lineWidth=(lw||1)*spD;x.strokeStyle=sk;x.stroke()}};
     soft.filter(s=>s.kind==='skin').forEach(s=>F(s,'#f3e3b6','#b98f62',1.4));if(lung)F(lung,'#ecd6d6','#c9a3a3',0.8);
     soft.filter(s=>s.kind==='visc'||s.kind==='gut'||s.kind==='air').forEach(s=>{const c=spSoftCol(s);F(s,c[0],c[1],0.9)});
     const mus=soft.filter(s=>s.kind==='mus');mus.forEach(s=>F(s,spSoftCol(s)[0]));mus.forEach(s=>{path(s);x.fillStyle=spPattern(x,'mus');x.fill('evenodd')});
@@ -2848,7 +2867,7 @@ function spPlateLabels(x,V,bones,hits,W,H,soft,lung){const D=spD,pl=V.pl,cand=[]
 // ---- panes
 function spActive(){return !!st.pwTab&&st.pwSeg!=='brain'&&!!SPD}
 const spPane=document.createElement('div');spPane.id='spimg';spPane.hidden=true;
-spPane.innerHTML=`<div class="sptb"><div class="seg" id="spSrc"><button data-v="mri" aria-pressed="true">MRI T2</button><button data-v="t1" hidden>MRI T1</button><button data-v="ct">CT (model)</button></div>
+spPane.innerHTML=`<div class="sptb"><div class="seg" id="spSrc"><button data-v="mri" aria-pressed="true">MRI T2</button><button data-v="t1">MRI T1</button><button data-v="ct">CT (model)</button></div>
   <div class="seg" id="spPl"><button data-v="ax" aria-pressed="true">Axial</button><button data-v="sag">Sagittal</button><button data-v="cor">Coronal</button><button data-v="tra" hidden title="Oblique slice holding the approach axis and the horizontal across it">Inline axial</button><button data-v="trs" hidden title="Oblique slice holding the approach axis and the vertical">Inline sagittal</button></div>
   <label class="ck"><input type="checkbox" id="spOvl" checked> Overlay</label></div>
   <div class="spcv"><canvas id="spCv"></canvas><div class="spro" id="spRo"></div></div>
@@ -3818,5 +3837,3 @@ let frame=0;
 window.__ready=true;
 })();
 </script>
-
-</body></html>

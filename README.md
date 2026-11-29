@@ -79,8 +79,9 @@ python3 spinesoft.py  # muscles, great vessels, viscera, skin with the same tran
 # whole-spine population T2 (input: data/raw/wholespine/ws/ = release wholespine_v1, unpacked)
 STAGE=straighten python3 spinewst2.py   # straighten along the canal, match vertebrae and discs, scale to CSF, mean -> out/wst2/tmpl0
 STAGE=syn python3 spinewst2.py ../data/raw/wholespine/ws out/wst2 1   # ANTs SyN of each person to the mean (about 1.5 h on 2 cores)
+STAGE=syn ROUND0=2 python3 spinewst2.py ../data/raw/wholespine/ws out/wst2 2   # second round, to the round-1 mean (slightly sharper)
 python3 spinewst2geom.py               # per-level vertebral body front, for scaling to the reference skeleton
-python3 spinewst2pack.py out/wst2 1    # -> spine-ws.wasm (template, coverage x body weight, tissue/CSF ratios, level brightness)
+python3 spinewst2pack.py out/wst2 2    # -> spine-ws.wasm (template, coverage x body weight, tissue/CSF ratios, level brightness)
 # the same for the T1 (input: data/raw/wholespine/t1/ = release wholespine_t1_v1, with participants.tsv copied in)
 MOD=T1w STAGE=straighten python3 spinewst2.py ../data/raw/wholespine/t1 out/wst1
 MOD=T1w STAGE=syn python3 spinewst2.py ../data/raw/wholespine/t1 out/wst1 1   # SyN at 2 mm
